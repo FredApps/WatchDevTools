@@ -1,16 +1,30 @@
 # WatchDevTools
 
-Quick-access Wear OS tile for developer settings. Provides shortcut buttons to Developer options, Bluetooth settings, and Wi-Fi settings - all one swipe away without navigating through the full settings menu.
+Quick-access Wear OS app & tile for developer settings, 1-tap Wireless debugging / Stay awake toggling, and live device/network diagnostics — from the app drawer, watch shortcut button, or one swipe away in the tile carousel.
 
 ## Features
 
-- **Dev Options Shortcut** - Jump directly to Android Developer settings (for wireless debugging, USB debugging, etc.)
-- **Bluetooth Settings** - One-tap access to Bluetooth configuration
-- **Wi-Fi Settings** - Quick navigation to Wi-Fi setup
+- **App + Tile Access** - Launches directly as **DevTools** from the watch app drawer (or watch shortcut button) with a compact 3×2 controls grid and scrollable diagnostic cards (`DeviceInfoActivity`), or via the Material 3 Wear OS tile
+- **ADB Wi-Fi, Stay Awake & Animations 1-Tap Toggles** - Toggle Wireless debugging (`adb_wifi_enabled`), Stay awake while charging (`stay_on_while_plugged_in`), and system animation scales (`1x` / `0.5x` / `0x`) directly from both the app and the tile (`LoadAction`), plus toggle ADB USB (`adb_enabled`) or trigger **Lockdown** (2-tap confirmation within 3 s: disables ADB Wi-Fi + ADB USB and resets animations to `1x`) from the app after granting `WRITE_SECURE_SETTINGS` once via ADB; displays the watch's local IPv4 address when ADB Wi-Fi is on (configurable via **Header IP**) or battery % in the tile header below 20%, and falls back to Developer options if the permission is not granted
+- **Live Wi-Fi & Bluetooth Indicators** - Wi-Fi and Bluetooth shortcut buttons reflect live radio state; tapping outside a button refreshes the tile on demand
+- **Technical Device Info (`Info` / `Infos`)** - Pure-black AMOLED diagnostic screen (`DeviceInfoActivity`, scrollable via the rotating bezel, preserves scroll position on live refreshes, long-press any diagnostic row to copy its value) showing:
+  - **Network**: active transport, Internet reachability (validated / captive portal), VPN status, Wi-Fi SSID (when location permission & location services are enabled), IPv4, IPv6, gateway, DNS, Private DNS (`LinkProperties`), active HTTP proxy (when configured), Wi-Fi RSSI/link speed/band + channel, and MAC address when exposed by the platform (plus an **About (MAC)** shortcut to system settings)
+  - **ADB**: `ADB USB` (1-tap toggle), `WRITE_SECURE_SETTINGS` grant status, **Header IP** toggle, and **Lockdown** (2-tap confirmation)
+  - **Battery**: level, charging status with power source (AC / USB / Wireless / Dock), health, temperature, voltage, and charge counter (mAh, when supported), live-updated from `ACTION_BATTERY_CHANGED` (immediate on %/charge/health changes, throttled to 10 s for minor mV/0.1 °C jitter)
+  - **Memory**: available/total RAM and internal storage
+  - **System**: model, Android/API version, security patch, build, supported ABIs, kernel release, app version, theme (`Default` / `Matrix` / `Cyberpunk`, also unlockable via a 7-tap Easter egg on the `DevTools` header), display (resolution/DPI/shape), uptime, and boot count
+- **Dev Options, Wi-Fi & Bluetooth Shortcuts** - One-tap access to Developer options, Wi-Fi, and Bluetooth settings
+- **Localized UI** - Supports English and French (`values-fr`) with `localeFilters` enabled
+
+## Permissions
+
+- `ACCESS_NETWORK_STATE` & `ACCESS_WIFI_STATE`: read-only local network diagnostics (no `INTERNET` permission, zero network calls)
+- `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` *(optional)*: requested on demand only when tapping the `SSID` row in `DeviceInfoActivity` to read the connected Wi-Fi network name (Android requires location permission + Location enabled to unmask SSID)
+- `WRITE_SECURE_SETTINGS` *(optional)*: granted once via ADB (`pm grant`) to enable 1-tap `ADB Wi-Fi` and `Stay awake` toggling; never prompts at runtime and falls back cleanly if omitted
 
 ## Installation
 
-Download `WatchDevTools-1.0.apk` from the [WatchDevTools 1.0 release](https://github.com/FredApps/WatchDevTools/releases/tag/1.0).
+Download the latest `WatchDevTools-*.apk` (and verify `SHA256SUMS.txt`) from [Releases](https://github.com/FredApps/WatchDevTools/releases).
 
 Install it on a Wear OS watch with wireless debugging:
 
@@ -18,6 +32,12 @@ Install it on a Wear OS watch with wireless debugging:
 adb pair WATCH_IP:PAIRING_PORT
 adb connect WATCH_IP:DEBUG_PORT
 adb install -r WatchDevTools-1.0.apk
+```
+
+Optional: enable 1-tap `ADB Wi-Fi` and `Stay awake` toggling by granting `WRITE_SECURE_SETTINGS` once (persists across reboots):
+
+```bash
+adb shell pm grant com.fredapp.watchdevtools android.permission.WRITE_SECURE_SETTINGS
 ```
 
 If you installed an earlier test build that used the old package name, remove it first:
@@ -28,16 +48,37 @@ adb uninstall com.fredapps.watchdevtools
 
 The 1.0 release package is `com.fredapp.watchdevtools`.
 
-## Add The Tile
+## Add The Tile (Optional)
 
-Add the tile to your Wear OS device manually:
+You can use **DevTools** directly from the app drawer, or also add the tile to your Wear OS carousel:
 
 1. Long-press on any existing tile in the tile carousel
 2. Tap **Add**
 3. Find and select **DevTools**
 4. The tile is now in your carousel
 
-No app drawer icon - this is purely a tile-based utility.
+## Scripting (`adb shell am start`)
+
+Both exported activities can be launched directly from ADB:
+
+```bash
+# Open DevTools at the top controls
+adb shell am start -n com.fredapp.watchdevtools/.DeviceInfoActivity
+
+# Open DevTools scrolled straight to the diagnostic cards
+adb shell am start -n com.fredapp.watchdevtools/.DeviceInfoActivity --ez scroll_to_info true
+
+# Open an allowlisted system Settings screen via the launcher trampoline
+# (APPLICATION_DEVELOPMENT_SETTINGS, WIFI_SETTINGS, or BLUETOOTH_SETTINGS)
+adb shell am start -n com.fredapp.watchdevtools/.LaunchDevOptionsActivity \
+  --es settings_action android.settings.WIFI_SETTINGS
+```
+
+## Troubleshooting
+
+- **1-tap toggles open Developer options instead of toggling**: `WRITE_SECURE_SETTINGS` is not granted yet. Run `adb shell pm grant com.fredapp.watchdevtools android.permission.WRITE_SECURE_SETTINGS` once (persists across reboots).
+- **ADB Wi-Fi switches back OFF right after toggling ON**: Android's `AdbDebuggingManager` only keeps Wireless debugging enabled on a Wi-Fi network you have previously trusted via **Developer options → Wireless debugging → Pair device**. Connect to Wi-Fi and pair once from system settings.
+- **Tile looks stale**: tap any empty area of the tile to trigger an immediate refresh, or open and close the app. If the tile still doesn't update after an upgrade, remove it from the carousel and add it again.
 
 ## Building
 
@@ -53,31 +94,40 @@ To build and install directly to a connected watch:
 
 ## Release Builds
 
-Release APKs/AABs should be signed with your private Android signing key. Keep signing properties and keystores outside git; the repository ignores `local.properties`, `*.keystore`, `*.jks`, `*.apk`, and `*.aab`.
+Release APKs should be signed with your private Android signing key. Keep signing properties and keystores outside git; the repository ignores `local.properties`, `*.keystore`, `*.jks`, `*.apk`, and `*.aab`.
 
-The GitHub 1.0 APK is debug-signed for direct sideloading from the release page.
+Local signed release build:
 
-Before publishing a release:
+```bash
+SIGNING_STORE_FILE=/path/to/release.keystore \
+SIGNING_STORE_PASSWORD=... \
+SIGNING_KEY_ALIAS=... \
+SIGNING_KEY_PASSWORD=... \
+./gradlew assembleRelease
+```
+
+CI releases are automated by `.github/workflows/release.yml` on `v*` tags when the repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` are configured. Each release attaches the signed APK and `SHA256SUMS.txt`.
+
+Before tagging a release:
 
 1. Update `versionCode` and `versionName` in `app/build.gradle.kts`
-2. Build the release artifact with `./gradlew assembleRelease`
-3. Sign the artifact using your local signing configuration
+2. Tag and push (`git tag v1.1.0 && git push origin v1.1.0`)
 
 ## Configuration
 
-- **Min SDK:** 30 (Wear OS 7.0)
+- **Min SDK:** 30 (Wear OS 3.0+)
 - **Compile SDK:** 36
-- **Target SDK:** 35
+- **Target SDK:** 36
 - **Language:** Kotlin
-- **Architecture:** Wear OS Protolayout (tile-based UI)
+- **Architecture:** Wear OS ProtoLayout Material 3 (`Material3TileService`)
 - **Tested on:** Samsung Galaxy Watch6 Classic LTE SM-R965F
 
 ## Development Notes
 
-- The app uses `androidx.wear.tiles` and Protolayout for tile rendering
-- Resource caching is managed via `RESOURCES_VERSION`; bump this constant when layout schema changes
-- Tile buttons invoke `LaunchDevOptionsActivity`, which routes the appropriate Settings intent and immediately finishes
-- No UI is painted (NoDisplay theme) - the launcher activity exists only to bridge tile clicks to system intents
+- The app uses `androidx.wear.tiles` (`Material3TileService`) and `androidx.wear.protolayout:protolayout-material3` with automatic inline resource registration and no background services
+- Unit tests (`./gradlew testDebugUnitTest`, also run by CI via `./gradlew build`) cover the pure helpers (`formatMac`, `formatUptime`, `formatAnimScale`, `wifiFrequencyToChannel`, `parseBatterySnapshot`, `formatTileHeader` in `FormatUtils.kt`) and the Settings-action allowlist in `LaunchDevOptionsActivity`
+- Unused dependencies were trimmed and R8 minification + resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`) are enabled for release builds
+- Privileged `Settings.Global` toggles run inside `DevOptionsTileService` via ProtoLayout `LoadAction` (protected by `BIND_TILE_PROVIDER`); `LaunchDevOptionsActivity` (NoDisplay theme) only opens allowlisted Settings screens, and `DeviceInfoActivity` displays live diagnostics
 
 ## Package
 

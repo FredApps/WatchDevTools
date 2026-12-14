@@ -9,37 +9,44 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.wear.tiles.TileService
 
 /**
- * No-UI launcher. Fires the Developer options intent and immediately finishes
- * so the user lands directly in Settings -> Developer options, where Wireless
- * debugging is one swipe away. Falls back to the top-level Settings activity if
- * Developer options haven't been unlocked yet (build-number tap x 7).
+ * No-UI launcher triggered by tile buttons to open allowlisted system Settings screens.
  *
- * As a side effect, asks the system to re-fetch our tile's content. The Wear
- * OS tile carousel aggressively caches tile layouts; without an explicit
- * requestUpdate the carousel will keep showing the version captured the first
- * time the tile was added, even after we reinstall with new rendering code.
+ * Privileged `Settings.Global` toggles are intentionally handled inside [DevOptionsTileService]
+ * (gated by `BIND_TILE_PROVIDER`) rather than in this exported activity.
  */
 class LaunchDevOptionsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        TileService.getUpdater(this).requestUpdate(DevOptionsTileService::class.java)
-        val action = supportedSettingsAction(intent.getStringExtra(EXTRA_SETTINGS_ACTION))
-        try {
-            startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (_: ActivityNotFoundException) {
-            startActivity(
-                Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
+
+        if (intent.getBooleanExtra(EXTRA_SHOW_NO_PERM_TOAST, false)) {
+            Toast.makeText(this, R.string.toast_adb_wifi_no_perm, Toast.LENGTH_SHORT).show()
         }
+
+        val action = supportedSettingsAction(intent.getStringExtra(EXTRA_SETTINGS_ACTION))
+        openSettingsScreen(action)
+        // Use applicationContext: finish() destroys this Activity before SysUiTileUpdateRequester unbinds.
+        TileService.getUpdater(applicationContext).requestUpdate(DevOptionsTileService::class.java)
         finish()
     }
 
+    private fun openSettingsScreen(action: String) {
+        try {
+            startActivity(Intent(action))
+        } catch (_: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+
     companion object {
-        /** Tile buttons pass the settings action to launch via this extra. */
+        /** Tile buttons pass an allowlisted Settings action via this extra. */
         const val EXTRA_SETTINGS_ACTION = "settings_action"
+
+        /** Shows the `WRITE_SECURE_SETTINGS` grant hint toast before opening Developer options. */
+        const val EXTRA_SHOW_NO_PERM_TOAST = "show_no_perm_toast"
 
         private val SUPPORTED_SETTINGS_ACTIONS = setOf(
             Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,
@@ -47,7 +54,7 @@ class LaunchDevOptionsActivity : Activity() {
             Settings.ACTION_WIFI_SETTINGS,
         )
 
-        private fun supportedSettingsAction(action: String?): String =
+        internal fun supportedSettingsAction(action: String?): String =
             action
                 ?.takeIf { it in SUPPORTED_SETTINGS_ACTIONS }
                 ?: Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS

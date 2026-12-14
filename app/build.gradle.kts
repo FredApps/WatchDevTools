@@ -1,6 +1,7 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
 }
 
 android {
@@ -10,14 +11,44 @@ android {
     defaultConfig {
         applicationId = "com.fredapp.watchdevtools"
         minSdk = 30
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
     }
 
+    androidResources {
+        localeFilters += listOf("en", "fr")
+    }
+
+    val signingStoreFile = providers.environmentVariable("SIGNING_STORE_FILE").orNull
+    val signingStorePassword = providers.environmentVariable("SIGNING_STORE_PASSWORD").orNull
+    val signingKeyAlias = providers.environmentVariable("SIGNING_KEY_ALIAS").orNull
+    val signingKeyPassword = providers.environmentVariable("SIGNING_KEY_PASSWORD").orNull
+    val hasReleaseSigning =
+        !signingStoreFile.isNullOrBlank() &&
+            !signingStorePassword.isNullOrBlank() &&
+            !signingKeyAlias.isNullOrBlank() &&
+            !signingKeyPassword.isNullOrBlank()
+
+    if (hasReleaseSigning) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(signingStoreFile)
+                storePassword = signingStorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -25,25 +56,18 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
-    sourceSets {
-        getByName("main") {
-            java.srcDirs("src/main/kotlin")
-        }
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+        allWarningsAsErrors.set(true)
     }
 }
 
 dependencies {
-    implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.wear)
     implementation(libs.androidx.wear.tiles)
     implementation(libs.androidx.wear.protolayout)
-    implementation(libs.androidx.wear.protolayout.material)
-    implementation(libs.androidx.wear.protolayout.expression)
-    implementation(libs.guava.listenablefuture)
-    implementation(libs.androidx.concurrent.futures)
+    implementation(libs.androidx.wear.protolayout.material3)
+    testImplementation(libs.junit)
 }
